@@ -32,7 +32,7 @@ export default function App() {
     'Enter server credentials and select auth method to connect.',
   ]);
   const [cmdInput, setCmdInput] = useState('');
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const appendLog = (msg: string) => {
     setLogs((prev) => [...prev, msg]);
