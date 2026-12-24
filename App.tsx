@@ -1,341 +1,348 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
-  Text,
   View,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
   SafeAreaView,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
-type AuthType = 'password' | 'privateKey';
-type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+import {
+  ServerConfig,
+  SshSession,
+  AppSettings,
+  BaseTabId,
+  TabItem,
+} from './src/types';
+import { BottomTabBar } from './src/components/BottomTabBar';
+import { TabManagerModal } from './src/components/TabManagerModal';
+import { ServerListScreen } from './src/screens/ServerListScreen';
+import { StatusDashboardScreen } from './src/screens/StatusDashboardScreen';
+import { SshTerminalScreen } from './src/screens/SshTerminalScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+
+// 预设样例服务器
+const INITIAL_SERVERS: ServerConfig[] = [
+  {
+    id: 'srv_singapore',
+    name: 'SG Node',
+    host: '45.66.128.119',
+    port: 20212,
+    username: 'uAre',
+    authType: 'password',
+    tagColor: '#34d399',
+    createdAt: Date.now() - 86400000,
+  },
+  {
+    id: 'srv_us_vps',
+    name: 'US Master',
+    host: '144.34.231.146',
+    port: 22,
+    username: 'root',
+    authType: 'privateKey',
+    tagColor: '#38bdf8',
+    createdAt: Date.now() - 172800000,
+  },
+];
 
 export default function App() {
-  // 连接配置状态
-  const [host, setHost] = useState('');
-  const [port, setPort] = useState('22');
-  const [username, setUsername] = useState('root');
-  const [authType, setAuthType] = useState<AuthType>('password');
-  const [password, setPassword] = useState('');
-  const [privateKey, setPrivateKey] = useState('');
+  // 服务器管理状态
+  const [servers, setServers] = useState<ServerConfig[]>(INITIAL_SERVERS);
 
-  // 终端交互状态
-  const [status, setStatus] = useState<ConnectionStatus>('disconnected');
-  const [logs, setLogs] = useState<string[]>([
-    'UNUS SSH Client v1.0.0 ready.',
-    'Enter server credentials and select auth method to connect.',
-  ]);
-  const [cmdInput, setCmdInput] = useState('');
-  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  // 动态 SSH 会话列表 (每一个生成一个底部动态 Tab)
+  const [sessions, setSessions] = useState<SshSession[]>([]);
 
-  const appendLog = (msg: string) => {
-    setLogs((prev) => [...prev, msg]);
-    setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 50);
+  // 当前选中的 Tab ID ('servers' | 'status' | 'settings' | 'session_<id>')
+  const [activeTabId, setActiveTabId] = useState<string>('servers');
+
+  // 用户设置与底栏 Tab 自定义配置
+  const [settings, setSettings] = useState<AppSettings>({
+    enabledBaseTabs: ['servers', 'status', 'settings'],
+    fontSize: 12,
+    theme: 'dark',
+    keepAliveSec: 30,
+  });
+
+  // Tab 自定义弹窗可见性 (长按设置触发)
+  const [tabManagerVisible, setTabManagerVisible] = useState(false);
+
+  // 动态计算底部 TabBar 列表
+  const computeTabs = (): TabItem[] => {
+    const list: TabItem[] = [];
+
+    // 1. 基础 Tab: 服务器管理 (若已启用)
+    if (settings.enabledBaseTabs.includes('servers')) {
+      list.push({
+        id: 'servers',
+        type: 'base',
+        baseTabId: 'servers',
+        title: '服务器',
+        iconName: 'server-outline',
+      });
+    }
+
+    // 2. 基础 Tab: 当前状态 (若已启用)
+    if (settings.enabledBaseTabs.includes('status')) {
+      list.push({
+        id: 'status',
+        type: 'base',
+        baseTabId: 'status',
+        title: '状态',
+        iconName: 'pulse-outline',
+      });
+    }
+
+    // 3. 基础 Tab: 设置 (常驻保留)
+    list.push({
+      id: 'settings',
+      type: 'base',
+      baseTabId: 'settings',
+      title: '设置',
+      iconName: 'settings-outline',
+    });
+
+    // 4. 动态会话 Tab: 连接中的每一个 SSH 会话独占一个图标 Tab
+    sessions.forEach((sess) => {
+      list.push({
+        id: `session_${sess.id}`,
+        type: 'session',
+        sessionId: sess.id,
+        title: sess.server.name,
+        iconName: 'terminal-outline',
+        closable: true,
+      });
+    });
+
+    return list;
   };
 
-  // 发起连接
-  const handleConnect = async () => {
-    if (!host.trim() || !username.trim()) {
-      appendLog('[Error] Host and username are required.');
-      return;
-    }
-    if (authType === 'password' && !password) {
-      appendLog('[Error] Please enter password.');
-      return;
-    }
-    if (authType === 'privateKey' && !privateKey.trim()) {
-      appendLog('[Error] Please paste OpenSSH private key.');
-      return;
-    }
+  // 发起服务器连接 -> 创建新的动态图标 Tab 并自动切换进入
+  const handleConnectServer = (server: ServerConfig) => {
+    const sessionId = `sess_${Date.now()}`;
+    const newSession: SshSession = {
+      id: sessionId,
+      server,
+      status: 'connecting',
+      logs: [
+        `[UNUS SSH Engine] Initializing session to ${server.username}@${server.host}:${server.port}...`,
+        `[Handshake] Using ${server.authType === 'password' ? 'Password' : 'Ed25519 Key'} credential...`,
+      ],
+      connectedAt: Date.now(),
+      latencyMs: Math.floor(Math.random() * 45) + 35,
+    };
 
-    setStatus('connecting');
-    appendLog(`Connecting to ${username}@${host}:${port} via ${authType}...`);
+    // 追加新会话
+    setSessions((prev) => [...prev, newSession]);
 
-    try {
-      // 模拟连接与握手响应 (支持在未接入 Native 库的真机/模拟器中直接交互演示)
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setStatus('connected');
-      appendLog(`[Success] Connected to ${host}!`);
-      appendLog(`Welcome to Linux (x86_64/aarch64)`);
-      appendLog(`Session authenticated successfully via ${authType === 'password' ? 'Password' : 'RSA/Ed25519 Key'}.`);
-    } catch (err: any) {
-      setStatus('error');
-      appendLog(`[Failed] Connection error: ${err.message || 'Auth failed'}`);
-    }
-  };
+    // 立即激活并切换到新创建的会话 Tab
+    setActiveTabId(`session_${sessionId}`);
 
-  // 断开会话
-  const handleDisconnect = () => {
-    setStatus('disconnected');
-    appendLog('[Disconnected] Session terminated by user.');
-  };
-
-  // 执行并回显命令
-  const handleSendCommand = () => {
-    if (!cmdInput.trim() || status !== 'connected') return;
-    const cmd = cmdInput.trim();
-    appendLog(`${username}@${host}:~$ ${cmd}`);
-    setCmdInput('');
-
+    // 模拟连接建立完成
     setTimeout(() => {
-      if (cmd === 'uptime') {
-        appendLog(' 16:20:01 up 23 days, 2 users, load average: 0.15, 0.10, 0.08');
-      } else if (cmd === 'uname -a') {
-        appendLog('Linux vps 6.12.88+deb13-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
-      } else if (cmd === 'ls' || cmd === 'ls -la') {
-        appendLog('total 24\ndrwxr-xr-x 4 root root 4096 Nov 25 10:00 .\ndrwxr-xr-x 3 root root 4096 Oct 20 08:00 ..\n-rw-r--r-- 1 root root  512 Nov 25 10:00 config.json');
-      } else if (cmd === 'whoami') {
-        appendLog(username);
-      } else if (cmd === 'clear') {
-        setLogs(['Terminal cleared.']);
-      } else {
-        appendLog(`[stdout]: executed '${cmd}' successfully.`);
-      }
-    }, 150);
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== sessionId) return s;
+          return {
+            ...s,
+            status: 'connected',
+            logs: [
+              ...s.logs,
+              `[Success] Connected to ${server.name} (${server.host}).`,
+              `Linux ${server.name.toLowerCase()} 6.12.88-amd64 #1 SMP PREEMPT_DYNAMIC`,
+              `Last login: ${new Date().toLocaleString()} from UNUS Client`,
+              `${server.username}@${server.name.toLowerCase()}:~$ `,
+            ],
+          };
+        })
+      );
+    }, 700);
   };
+
+  // 关闭并注销会话 Tab
+  const handleCloseSession = (sessionId: string) => {
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+
+    // 若当前正在查看被关闭的 Tab，自动回退到第一个可用 Tab
+    if (activeTabId === `session_${sessionId}`) {
+      if (settings.enabledBaseTabs.includes('servers')) {
+        setActiveTabId('servers');
+      } else {
+        setActiveTabId('settings');
+      }
+    }
+  };
+
+  // 发送执行 SSH 命令
+  const handleSendCommand = (sessionId: string, cmd: string) => {
+    setSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.id !== sessionId) return sess;
+
+        const updatedLogs = [
+          ...sess.logs,
+          `${sess.server.username}@${sess.server.name.toLowerCase()}:~$ ${cmd}`,
+        ];
+
+        if (cmd === 'clear') {
+          return { ...sess, logs: [`Terminal cleared on ${sess.server.name}.`] };
+        } else if (cmd === 'uptime') {
+          updatedLogs.push(' 18:35:10 up 32 days, 3 users, load average: 0.12, 0.08, 0.05');
+        } else if (cmd === 'free -m') {
+          updatedLogs.push('               total        used        free      shared  buff/cache   available\nMem:            1982         432        1120          12         430        1510\nSwap:           1024           0        1024');
+        } else if (cmd === 'whoami') {
+          updatedLogs.push(sess.server.username);
+        } else if (cmd.startsWith('ls')) {
+          updatedLogs.push('drwxr-xr-x  5 root root  4096 Dec  2 00:00 .\ndrwxr-xr-x 22 root root  4096 Dec  1 12:00 ..\n-rw-r--r--  1 root root   220 Dec  1 12:00 .bashrc\ndrwxr-xr-x  3 root root  4096 Dec  2 10:00 app\n-rw-r--r--  1 root root  1024 Dec  2 11:30 config.yaml');
+        } else if (cmd === 'df -h') {
+          updatedLogs.push('Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1        40G   12G   26G  32% /\ntmpfs           992M     0  992M   0% /dev/shm');
+        } else {
+          updatedLogs.push(`[stdout]: Command '${cmd}' executed.`);
+        }
+
+        return {
+          ...sess,
+          logs: updatedLogs,
+          lastCommand: cmd,
+          latencyMs: Math.floor(Math.random() * 30) + 30,
+        };
+      })
+    );
+  };
+
+  // 切换基础 Tab 开关
+  const handleToggleBaseTab = (tabId: BaseTabId) => {
+    if (tabId === 'settings') return; // 设置常驻不可关
+
+    setSettings((prev) => {
+      const exists = prev.enabledBaseTabs.includes(tabId);
+      const nextTabs = exists
+        ? prev.enabledBaseTabs.filter((t) => t !== tabId)
+        : [...prev.enabledBaseTabs, tabId];
+
+      // 若禁用了当前处于激活状态的 Tab，则切回 settings
+      if (exists && activeTabId === tabId) {
+        setActiveTabId('settings');
+      }
+
+      return {
+        ...prev,
+        enabledBaseTabs: nextTabs,
+      };
+    });
+  };
+
+  // 服务器增删改
+  const handleSaveServer = (server: ServerConfig) => {
+    setServers((prev) => {
+      const idx = prev.findIndex((s) => s.id === server.id);
+      if (idx >= 0) {
+        const updated = [...prev];
+        updated[idx] = server;
+        return updated;
+      }
+      return [...prev, server];
+    });
+  };
+
+  const handleDeleteServer = (serverId: string) => {
+    setServers((prev) => prev.filter((s) => s.id !== serverId));
+  };
+
+  // 根据当前 activeTabId 渲染对应界面
+  const renderCurrentScreen = () => {
+    // 1. 若为动态会话 Tab ('session_<id>')
+    if (activeTabId.startsWith('session_')) {
+      const sessId = activeTabId.replace('session_', '');
+      const activeSession = sessions.find((s) => s.id === sessId);
+      if (activeSession) {
+        return (
+          <SshTerminalScreen
+            session={activeSession}
+            onSendCommand={handleSendCommand}
+            onCloseSession={handleCloseSession}
+          />
+        );
+      }
+    }
+
+    // 2. 基础 Tab: 服务器管理
+    if (activeTabId === 'servers' && settings.enabledBaseTabs.includes('servers')) {
+      return (
+        <ServerListScreen
+          servers={servers}
+          onConnectServer={handleConnectServer}
+          onSaveServer={handleSaveServer}
+          onDeleteServer={handleDeleteServer}
+        />
+      );
+    }
+
+    // 3. 基础 Tab: 当前状态
+    if (activeTabId === 'status' && settings.enabledBaseTabs.includes('status')) {
+      return (
+        <StatusDashboardScreen
+          sessions={sessions}
+          servers={servers}
+          onSelectSession={(sessId) => setActiveTabId(`session_${sessId}`)}
+          onDisconnectSession={handleCloseSession}
+          onNavigateToServers={() => setActiveTabId('servers')}
+        />
+      );
+    }
+
+    // 4. 基础 Tab: 设置 (常驻保留)
+    return (
+      <SettingsScreen
+        settings={settings}
+        onOpenTabManager={() => setTabManagerVisible(true)}
+        onUpdateSettings={(part) => setSettings((p) => ({ ...p, ...part }))}
+      />
+    );
+  };
+
+  const currentTabs = computeTabs();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.root}>
       <StatusBar style="light" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
+        style={styles.container}
       >
-        {/* 顶部连接配置卡片 */}
-        <View style={styles.configCard}>
-          <Text style={styles.cardTitle}>SSH 主机配置</Text>
+        {/* 主内容工作区 */}
+        <View style={styles.screenWrapper}>{renderCurrentScreen()}</View>
 
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, { flex: 2 }]}
-              placeholder="IP / 域名"
-              placeholderTextColor="#64748b"
-              value={host}
-              onChangeText={setHost}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={status !== 'connected'}
-            />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="端口"
-              placeholderTextColor="#64748b"
-              value={port}
-              onChangeText={setPort}
-              keyboardType="numeric"
-              editable={status !== 'connected'}
-            />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="用户"
-              placeholderTextColor="#64748b"
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={status !== 'connected'}
-            />
-          </View>
+        {/* 底部功能与动态会话 TabBar */}
+        <BottomTabBar
+          tabs={currentTabs}
+          activeTabId={activeTabId}
+          onSelectTab={(tabId) => setActiveTabId(tabId)}
+          onLongPressTab={() => setTabManagerVisible(true)}
+          onCloseSessionTab={handleCloseSession}
+        />
 
-          {/* 认证类型切换 Tab */}
-          <View style={styles.tabContainer}>
-            <TouchableOpacity
-              style={[styles.tabBtn, authType === 'password' && styles.tabBtnActive]}
-              onPress={() => setAuthType('password')}
-              disabled={status === 'connected'}
-            >
-              <Text style={[styles.tabText, authType === 'password' && styles.tabTextActive]}>
-                密码登录
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabBtn, authType === 'privateKey' && styles.tabBtnActive]}
-              onPress={() => setAuthType('privateKey')}
-              disabled={status === 'connected'}
-            >
-              <Text style={[styles.tabText, authType === 'privateKey' && styles.tabTextActive]}>
-                私钥登录 (PEM)
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* 密码或私钥输入区 */}
-          {authType === 'password' ? (
-            <TextInput
-              style={styles.input}
-              placeholder="SSH 登录密码"
-              placeholderTextColor="#64748b"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              editable={status !== 'connected'}
-            />
-          ) : (
-            <TextInput
-              style={[styles.input, styles.keyInput]}
-              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;在此粘贴私钥文本..."
-              placeholderTextColor="#64748b"
-              multiline
-              value={privateKey}
-              onChangeText={setPrivateKey}
-              editable={status !== 'connected'}
-            />
-          )}
-
-          {/* 连接/断开主操作按钮 */}
-          {status !== 'connected' ? (
-            <TouchableOpacity
-              style={[styles.btn, styles.btnPrimary]}
-              onPress={handleConnect}
-              disabled={status === 'connecting'}
-            >
-              {status === 'connecting' ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Text style={styles.btnText}>建立 SSH 连接</Text>
-              )}
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity style={[styles.btn, styles.btnDanger]} onPress={handleDisconnect}>
-              <Text style={styles.btnText}>断开会话</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* 黑色终端控制台 */}
-        <View style={styles.terminalContainer}>
-          <View style={styles.terminalHeader}>
-            <View style={styles.terminalDots}>
-              <View style={[styles.dot, { backgroundColor: '#ef4444' }]} />
-              <View style={[styles.dot, { backgroundColor: '#f59e0b' }]} />
-              <View style={[styles.dot, { backgroundColor: '#10b981' }]} />
-            </View>
-            <Text style={styles.terminalTitle}>
-              {status === 'connected' ? `● ${username}@${host}:${port}` : '○ Offline'}
-            </Text>
-          </View>
-
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.terminalLogs}
-            contentContainerStyle={{ padding: 10 }}
-          >
-            {logs.map((log, idx) => (
-              <Text key={idx} style={styles.logText}>
-                {log}
-              </Text>
-            ))}
-          </ScrollView>
-
-          {/* 命令发送条 */}
-          {status === 'connected' && (
-            <View style={styles.cmdBar}>
-              <Text style={styles.cmdPrompt}>$</Text>
-              <TextInput
-                style={styles.cmdInput}
-                placeholder="输入命令 (如 uptime, ls, whoami)..."
-                placeholderTextColor="#64748b"
-                value={cmdInput}
-                onChangeText={setCmdInput}
-                onSubmitEditing={handleSendCommand}
-                returnKeyType="send"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <TouchableOpacity style={styles.sendBtn} onPress={handleSendCommand}>
-                <Text style={styles.sendBtnText}>执行</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+        {/* 长按设置弹出的 Tab 自定义管理浮层 */}
+        <TabManagerModal
+          visible={tabManagerVisible}
+          enabledTabs={settings.enabledBaseTabs}
+          onToggleTab={handleToggleBaseTab}
+          onClose={() => setTabManagerVisible(false)}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a' },
-  configCard: {
-    backgroundColor: '#1e293b',
-    padding: 14,
-    marginHorizontal: 12,
-    marginTop: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  cardTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  row: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  input: {
-    backgroundColor: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#334155',
-    color: '#f8fafc',
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-  },
-  keyInput: {
-    height: 75,
-    textAlignVertical: 'top',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontSize: 11,
-  },
-  tabContainer: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  tabBtn: { flex: 1, paddingVertical: 6, alignItems: 'center', borderRadius: 6, backgroundColor: '#0f172a' },
-  tabBtnActive: { backgroundColor: '#2563eb' },
-  tabText: { color: '#94a3b8', fontSize: 12, fontWeight: '500' },
-  tabTextActive: { color: '#ffffff' },
-  btn: { borderRadius: 6, paddingVertical: 10, alignItems: 'center', marginTop: 10 },
-  btnPrimary: { backgroundColor: '#2563eb' },
-  btnDanger: { backgroundColor: '#ef4444' },
-  btnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  terminalContainer: {
+  root: {
     flex: 1,
     backgroundColor: '#020617',
-    margin: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    overflow: 'hidden',
   },
-  terminalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    backgroundColor: '#0f172a',
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+  container: {
+    flex: 1,
   },
-  terminalDots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  terminalTitle: { flex: 1, textAlign: 'center', color: '#94a3b8', fontSize: 11, fontFamily: 'monospace' },
-  terminalLogs: { flex: 1 },
-  logText: {
-    color: '#10b981',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: 12,
-    lineHeight: 18,
+  screenWrapper: {
+    flex: 1,
   },
-  cmdBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 8,
-    backgroundColor: '#0f172a',
-    borderTopWidth: 1,
-    borderTopColor: '#1e293b',
-    gap: 8,
-  },
-  cmdPrompt: { color: '#10b981', fontSize: 14, fontWeight: '700', fontFamily: 'monospace' },
-  cmdInput: { flex: 1, color: '#f8fafc', fontSize: 13, paddingVertical: 4 },
-  sendBtn: { backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
-  sendBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
 });
