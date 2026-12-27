@@ -2,18 +2,18 @@ import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   ServerConfig,
   SshSession,
   AppSettings,
   BaseTabId,
-  TabItem,
+  AppTabId,
 } from './src/types';
 import { BottomTabBar } from './src/components/BottomTabBar';
 import { TabManagerModal } from './src/components/TabManagerModal';
@@ -22,7 +22,7 @@ import { StatusDashboardScreen } from './src/screens/StatusDashboardScreen';
 import { SshTerminalScreen } from './src/screens/SshTerminalScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 
-// 预设样例服务器 (虚拟演示数据)
+// 预设通用演示服务器配置 (纯本地安全虚拟地址)
 const INITIAL_SERVERS: ServerConfig[] = [
   {
     id: 'srv_demo_1',
@@ -46,17 +46,23 @@ const INITIAL_SERVERS: ServerConfig[] = [
   },
 ];
 
-export default function App() {
-  // 服务器管理状态
+function MainApp() {
+  // 服务器管理列表
   const [servers, setServers] = useState<ServerConfig[]>(INITIAL_SERVERS);
 
-  // 动态 SSH 会话列表 (每一个生成一个底部动态 Tab)
+  // 活跃 SSH 会话列表
   const [sessions, setSessions] = useState<SshSession[]>([]);
 
-  // 当前选中的 Tab ID ('servers' | 'status' | 'settings' | 'session_<id>')
-  const [activeTabId, setActiveTabId] = useState<string>('servers');
+  // 当前主选中的会话 ID
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
 
-  // 用户设置与底栏 Tab 自定义配置
+  // 当前活跃的 Tab ('servers' | 'status' | 'settings' | 'terminal')
+  const [activeTabId, setActiveTabId] = useState<AppTabId>('servers');
+
+  // 记录上一次所处的 Tab，用于 Terminal 转化为返回按钮时精准返回
+  const [previousTabId, setPreviousTabId] = useState<BaseTabId>('servers');
+
+  // 用户设置与底栏自定义配置
   const [settings, setSettings] = useState<AppSettings>({
     enabledBaseTabs: ['servers', 'status', 'settings'],
     fontSize: 12,
@@ -64,81 +70,58 @@ export default function App() {
     keepAliveSec: 30,
   });
 
-  // Tab 自定义弹窗可见性 (长按设置触发)
+  // Tab 管理浮层可见性
   const [tabManagerVisible, setTabManagerVisible] = useState(false);
 
-  // 动态计算底部 TabBar 列表
-  const computeTabs = (): TabItem[] => {
-    const list: TabItem[] = [];
-
-    // 1. 基础 Tab: 服务器管理 (若已启用)
-    if (settings.enabledBaseTabs.includes('servers')) {
-      list.push({
-        id: 'servers',
-        type: 'base',
-        baseTabId: 'servers',
-        title: '服务器',
-        iconName: 'server-outline',
-      });
+  // 切换 Tab 处理 (如果是从非 terminal 切到其他 base tab，则更新 previousTabId)
+  const handleSelectTab = (tabId: AppTabId) => {
+    if (tabId !== 'terminal' && activeTabId !== 'terminal') {
+      setPreviousTabId(activeTabId as BaseTabId);
+    } else if (tabId === 'terminal' && activeTabId !== 'terminal') {
+      setPreviousTabId(activeTabId as BaseTabId);
     }
-
-    // 2. 基础 Tab: 当前状态 (若已启用)
-    if (settings.enabledBaseTabs.includes('status')) {
-      list.push({
-        id: 'status',
-        type: 'base',
-        baseTabId: 'status',
-        title: '状态',
-        iconName: 'pulse-outline',
-      });
-    }
-
-    // 3. 基础 Tab: 设置 (常驻保留)
-    list.push({
-      id: 'settings',
-      type: 'base',
-      baseTabId: 'settings',
-      title: '设置',
-      iconName: 'settings-outline',
-    });
-
-    // 4. 动态会话 Tab: 连接中的每一个 SSH 会话独占一个图标 Tab
-    sessions.forEach((sess) => {
-      list.push({
-        id: `session_${sess.id}`,
-        type: 'session',
-        sessionId: sess.id,
-        title: sess.server.name,
-        iconName: 'terminal-outline',
-        closable: true,
-      });
-    });
-
-    return list;
+    setActiveTabId(tabId);
   };
 
-  // 发起服务器连接 -> 创建新的动态图标 Tab 并自动切换进入
+  // 从 Terminal 返回上一个 Tab
+  const handleBackFromTerminal = () => {
+    // 优先返回上一次的 Tab，若已被用户关闭则回退到当前首个可用 Tab
+    if (settings.enabledBaseTabs.includes(previousTabId)) {
+      setActiveTabId(previousTabId);
+    } else if (settings.enabledBaseTabs.includes('servers')) {
+      setActiveTabId('servers');
+    } else {
+      setActiveTabId('settings');
+    }
+  };
+
+  // 发起连接 -> 开启 Session，底栏出现单个终端 Tab，并自动切换进入
   const handleConnectServer = (server: ServerConfig) => {
+    // 记录来源页面
+    if (activeTabId !== 'terminal') {
+      setPreviousTabId(activeTabId as BaseTabId);
+    }
+
     const sessionId = `sess_${Date.now()}`;
     const newSession: SshSession = {
       id: sessionId,
       server,
       status: 'connecting',
       logs: [
-        `[UNUS SSH Engine] Initializing session to ${server.username}@${server.host}:${server.port}...`,
-        `[Handshake] Using ${server.authType === 'password' ? 'Password' : 'Ed25519 Key'} credential...`,
+        `[UNUS SSH Engine] Initializing link to ${server.username}@${server.host}:${server.port}...`,
+        `[Auth] Handshake with ${server.authType === 'password' ? 'Password' : 'Key'}...`,
       ],
       connectedAt: Date.now(),
-      latencyMs: Math.floor(Math.random() * 45) + 35,
+      latencyMs: Math.floor(Math.random() * 35) + 25,
     };
 
-    // 追加新会话
     setSessions((prev) => [...prev, newSession]);
+    setCurrentSessionId(sessionId);
 
-    // 立即激活并切换到新创建的会话 Tab
-    setActiveTabId(`session_${sessionId}`);
+    // 自动切换到底栏【唯一的终端 Tab】
+    setActiveTabId('terminal');
 
-    // 模拟连接建立完成
+    // 模拟连接成功
     setTimeout(() => {
       setSessions((prev) =>
         prev.map((s) => {
@@ -148,28 +131,28 @@ export default function App() {
             status: 'connected',
             logs: [
               ...s.logs,
-              `[Success] Connected to ${server.name} (${server.host}).`,
-              `Linux ${server.name.toLowerCase()} 6.12.88-amd64 #1 SMP PREEMPT_DYNAMIC`,
-              `Last login: ${new Date().toLocaleString()} from UNUS Client`,
+              `[Success] Authenticated to ${server.name} (${server.host}).`,
+              `Welcome to Linux node (x86_64)`,
+              `Type 'help' or standard commands to interact.`,
               `${server.username}@${server.name.toLowerCase()}:~$ `,
             ],
           };
         })
       );
-    }, 700);
+    }, 600);
   };
 
-  // 关闭并注销会话 Tab
+  // 关闭会话
   const handleCloseSession = (sessionId: string) => {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    const remaining = sessions.filter((s) => s.id !== sessionId);
+    setSessions(remaining);
 
-    // 若当前正在查看被关闭的 Tab，自动回退到第一个可用 Tab
-    if (activeTabId === `session_${sessionId}`) {
-      if (settings.enabledBaseTabs.includes('servers')) {
-        setActiveTabId('servers');
-      } else {
-        setActiveTabId('settings');
-      }
+    if (remaining.length === 0) {
+      setCurrentSessionId(null);
+      // 若无活跃会话，自动退出终端页面并返回上一个 Tab
+      handleBackFromTerminal();
+    } else if (currentSessionId === sessionId) {
+      setCurrentSessionId(remaining[0].id);
     }
   };
 
@@ -185,34 +168,34 @@ export default function App() {
         ];
 
         if (cmd === 'clear') {
-          return { ...sess, logs: [`Terminal cleared on ${sess.server.name}.`] };
+          return { ...sess, logs: [`Console cleared.`] };
         } else if (cmd === 'uptime') {
-          updatedLogs.push(' 18:35:10 up 32 days, 3 users, load average: 0.12, 0.08, 0.05');
+          updatedLogs.push(' 20:10:05 up 45 days, 2 users, load average: 0.08, 0.05, 0.01');
         } else if (cmd === 'free -m') {
-          updatedLogs.push('               total        used        free      shared  buff/cache   available\nMem:            1982         432        1120          12         430        1510\nSwap:           1024           0        1024');
+          updatedLogs.push('               total        used        free      shared  buff/cache   available\nMem:            1982         380        1190          10         412        1560\nSwap:           1024           0        1024');
         } else if (cmd === 'whoami') {
           updatedLogs.push(sess.server.username);
         } else if (cmd.startsWith('ls')) {
-          updatedLogs.push('drwxr-xr-x  5 root root  4096 Dec  2 00:00 .\ndrwxr-xr-x 22 root root  4096 Dec  1 12:00 ..\n-rw-r--r--  1 root root   220 Dec  1 12:00 .bashrc\ndrwxr-xr-x  3 root root  4096 Dec  2 10:00 app\n-rw-r--r--  1 root root  1024 Dec  2 11:30 config.yaml');
+          updatedLogs.push('drwxr-xr-x  4 root root 4096 Dec 27 00:00 .\ndrwxr-xr-x 22 root root 4096 Dec 25 12:00 ..\n-rw-r--r--  1 root root  220 Dec 25 12:00 .bashrc\ndrwxr-xr-x  2 root root 4096 Dec 27 10:00 app');
         } else if (cmd === 'df -h') {
-          updatedLogs.push('Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1        40G   12G   26G  32% /\ntmpfs           992M     0  992M   0% /dev/shm');
+          updatedLogs.push('Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1        40G   11G   27G  29% /\ntmpfs           992M     0  992M   0% /dev/shm');
         } else {
-          updatedLogs.push(`[stdout]: Command '${cmd}' executed.`);
+          updatedLogs.push(`[stdout]: Command '${cmd}' processed.`);
         }
 
         return {
           ...sess,
           logs: updatedLogs,
           lastCommand: cmd,
-          latencyMs: Math.floor(Math.random() * 30) + 30,
+          latencyMs: Math.floor(Math.random() * 20) + 20,
         };
       })
     );
   };
 
-  // 切换基础 Tab 开关
+  // 基础 Tab 开关
   const handleToggleBaseTab = (tabId: BaseTabId) => {
-    if (tabId === 'settings') return; // 设置常驻不可关
+    if (tabId === 'settings') return;
 
     setSettings((prev) => {
       const exists = prev.enabledBaseTabs.includes(tabId);
@@ -220,15 +203,11 @@ export default function App() {
         ? prev.enabledBaseTabs.filter((t) => t !== tabId)
         : [...prev.enabledBaseTabs, tabId];
 
-      // 若禁用了当前处于激活状态的 Tab，则切回 settings
       if (exists && activeTabId === tabId) {
         setActiveTabId('settings');
       }
 
-      return {
-        ...prev,
-        enabledBaseTabs: nextTabs,
-      };
+      return { ...prev, enabledBaseTabs: nextTabs };
     });
   };
 
@@ -249,24 +228,41 @@ export default function App() {
     setServers((prev) => prev.filter((s) => s.id !== serverId));
   };
 
-  // 根据当前 activeTabId 渲染对应界面
-  const renderCurrentScreen = () => {
-    // 1. 若为动态会话 Tab ('session_<id>')
-    if (activeTabId.startsWith('session_')) {
-      const sessId = activeTabId.replace('session_', '');
-      const activeSession = sessions.find((s) => s.id === sessId);
-      if (activeSession) {
-        return (
-          <SshTerminalScreen
-            session={activeSession}
-            onSendCommand={handleSendCommand}
-            onCloseSession={handleCloseSession}
-          />
-        );
-      }
+  // 获取当前查看的终端会话对象
+  const activeSession =
+    sessions.find((s) => s.id === currentSessionId) || sessions[0] || null;
+
+  const getPreviousTabLabel = (id: BaseTabId) => {
+    switch (id) {
+      case 'servers':
+        return '服务器';
+      case 'status':
+        return '状态';
+      case 'settings':
+        return '设置';
+      default:
+        return '主页';
+    }
+  };
+
+  // 渲染当前主体工作界面
+  const renderScreen = () => {
+    // 1. 终端界面 (当活跃 Tab 为 terminal 时)
+    if (activeTabId === 'terminal' && activeSession) {
+      return (
+        <SshTerminalScreen
+          session={activeSession}
+          allSessions={sessions}
+          previousTabLabel={getPreviousTabLabel(previousTabId)}
+          onSwitchSession={(sid) => setCurrentSessionId(sid)}
+          onSendCommand={handleSendCommand}
+          onCloseSession={handleCloseSession}
+          onGoBack={handleBackFromTerminal}
+        />
+      );
     }
 
-    // 2. 基础 Tab: 服务器管理
+    // 2. 服务器管理界面
     if (activeTabId === 'servers' && settings.enabledBaseTabs.includes('servers')) {
       return (
         <ServerListScreen
@@ -278,48 +274,59 @@ export default function App() {
       );
     }
 
-    // 3. 基础 Tab: 当前状态
+    // 3. 当前状态监控界面
     if (activeTabId === 'status' && settings.enabledBaseTabs.includes('status')) {
       return (
         <StatusDashboardScreen
           sessions={sessions}
           servers={servers}
-          onSelectSession={(sessId) => setActiveTabId(`session_${sessId}`)}
+          onSelectSession={(sid) => {
+            setCurrentSessionId(sid);
+            setPreviousTabId('status');
+            setActiveTabId('terminal');
+          }}
           onDisconnectSession={handleCloseSession}
-          onNavigateToServers={() => setActiveTabId('servers')}
+          onNavigateToServers={() => {
+            setActiveTabId('servers');
+          }}
         />
       );
     }
 
-    // 4. 基础 Tab: 设置 (常驻保留)
+    // 4. 设置界面 (常驻)
     return (
       <SettingsScreen
         settings={settings}
         onOpenTabManager={() => setTabManagerVisible(true)}
-        onUpdateSettings={(part) => setSettings((p) => ({ ...p, ...part }))}
+        onUpdateSettings={(p) => setSettings((prev) => ({ ...prev, ...p }))}
       />
     );
   };
 
-  const currentTabs = computeTabs();
-
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.container}
       >
-        {/* 主内容工作区 */}
-        <View style={styles.screenWrapper}>{renderCurrentScreen()}</View>
+        {/* 内容工作区 */}
+        <View style={styles.screenWrapper}>{renderScreen()}</View>
 
-        {/* 底部功能与动态会话 TabBar */}
+        {/* 
+          底部导航栏:
+          - 链接 terminal 时，只创建一个终端图标 Tab
+          - 当切换到 terminal 图标时，Tab 转化为返回按钮，按返回时返回上次 Tab
+        */}
         <BottomTabBar
-          tabs={currentTabs}
+          enabledBaseTabs={settings.enabledBaseTabs}
           activeTabId={activeTabId}
-          onSelectTab={(tabId) => setActiveTabId(tabId)}
-          onLongPressTab={() => setTabManagerVisible(true)}
-          onCloseSessionTab={handleCloseSession}
+          previousTabId={previousTabId}
+          activeSession={activeSession}
+          sessionsCount={sessions.length}
+          onSelectTab={handleSelectTab}
+          onBackFromTerminal={handleBackFromTerminal}
+          onLongPressSettings={() => setTabManagerVisible(true)}
         />
 
         {/* 长按设置弹出的 Tab 自定义管理浮层 */}
@@ -331,6 +338,14 @@ export default function App() {
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <MainApp />
+    </SafeAreaProvider>
   );
 }
 

@@ -26,17 +26,7 @@ export interface SshSession {
 }
 
 export type BaseTabId = 'servers' | 'status' | 'settings';
-
-export interface TabItem {
-  id: string;
-  type: 'base' | 'session';
-  baseTabId?: BaseTabId;
-  sessionId?: string;
-  title: string;
-  iconName: string;
-  badge?: string;
-  closable?: boolean;
-}
+export type AppTabId = BaseTabId | 'terminal';
 
 export interface AppSettings {
   enabledBaseTabs: BaseTabId[]; // 用户自定义显示的 Tab: 必须包含 'settings'
