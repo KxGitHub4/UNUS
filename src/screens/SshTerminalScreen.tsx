@@ -54,67 +54,54 @@ export const SshTerminalScreen: React.FC<Props> = ({
 
   const quickShortcuts = [
     { label: 'ls -la', cmd: 'ls -la' },
+    { label: 'top', cmd: 'top -b -n 1 | head -n 12' },
     { label: 'uptime', cmd: 'uptime' },
-    { label: 'free -m', cmd: 'free -m' },
     { label: 'whoami', cmd: 'whoami' },
+    { label: 'free -m', cmd: 'free -m' },
     { label: 'df -h', cmd: 'df -h' },
     { label: 'clear', cmd: 'clear' },
   ];
 
   return (
     <View style={styles.container}>
-      {/* 顶部多功能导航栏 (包含返回按钮与会话状态) */}
-      <View style={[styles.headerBar, isSmallScreen && styles.headerBarSmall]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={onGoBack}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="arrow-back" size={isSmallScreen ? 18 : 20} color="#38bdf8" />
-          <Text style={styles.backText} numberOfLines={1}>
-            返回{previousTabLabel}
-          </Text>
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleBox}>
-          <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor:
-                  session.status === 'connected' ? '#10b981' : '#f59e0b',
-              },
-            ]}
-          />
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {session.server.name} ({session.server.username}@{session.server.host})
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.closeTabBtn}
-          onPress={() => {
-            Alert.alert(
-              '断开连接',
-              `是否断开会话 [${session.server.name}] 并返回？`,
-              [
+      {/* 极简高科技终端 Header (macOS 拟真三色点与会话状态) */}
+      <View style={[styles.terminalChromeHeader, isSmallScreen && { paddingVertical: 8 }]}>
+        <View style={styles.macWindowDots}>
+          <TouchableOpacity
+            style={[styles.macDot, { backgroundColor: '#ff5f56' }]}
+            onPress={() => {
+              Alert.alert('断开连接', `断开与节点 [${session.server.name}] 的 SSH 隧道？`, [
                 { text: '取消', style: 'cancel' },
                 {
-                  text: '确认关闭',
+                  text: '确认断开',
                   style: 'destructive',
                   onPress: () => onCloseSession(session.id),
                 },
-              ]
-            );
-          }}
-        >
-          <Ionicons name="power-outline" size={18} color="#f87171" />
-        </TouchableOpacity>
+              ]);
+            }}
+          />
+          <View style={[styles.macDot, { backgroundColor: '#ffbd2e' }]} />
+          <View style={[styles.macDot, { backgroundColor: '#27c93f' }]} />
+        </View>
+
+        {/* 顶部中央标题 */}
+        <View style={styles.chromeTitleBox}>
+          <Ionicons name="terminal" size={13} color="#05ffa1" />
+          <Text style={styles.chromeTitleText} numberOfLines={1}>
+            {session.server.name} — {session.server.username}@{session.server.host}
+          </Text>
+        </View>
+
+        {/* 右侧延迟 Pill */}
+        <View style={styles.latencyPill}>
+          <View style={styles.latencyPulse} />
+          <Text style={styles.latencyText}>{session.latencyMs}ms</Text>
+        </View>
       </View>
 
-      {/* 当存在多个并发连接时，展示会话快速切换条 */}
+      {/* 多会话切换横条 (如果存在 2 个或以上并发连接) */}
       {allSessions.length > 1 && (
-        <View style={styles.multiSessionBar}>
+        <View style={styles.multiSessionPillBar}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {allSessions.map((s) => {
               const isCurrent = s.id === session.id;
@@ -122,21 +109,21 @@ export const SshTerminalScreen: React.FC<Props> = ({
                 <TouchableOpacity
                   key={s.id}
                   style={[
-                    styles.sessionPill,
-                    isCurrent && styles.sessionPillActive,
+                    styles.sessionCapsule,
+                    isCurrent && styles.sessionCapsuleActive,
                   ]}
                   onPress={() => onSwitchSession(s.id)}
                 >
                   <View
                     style={[
-                      styles.pillDot,
-                      { backgroundColor: isCurrent ? '#38bdf8' : '#64748b' },
+                      styles.capsuleDot,
+                      { backgroundColor: isCurrent ? '#00f0ff' : '#475569' },
                     ]}
                   />
                   <Text
                     style={[
-                      styles.pillText,
-                      isCurrent && styles.pillTextActive,
+                      styles.capsuleText,
+                      isCurrent && styles.capsuleTextActive,
                     ]}
                     numberOfLines={1}
                   >
@@ -149,49 +136,60 @@ export const SshTerminalScreen: React.FC<Props> = ({
         </View>
       )}
 
-      {/* 控制台滚动输出窗口 */}
+      {/* 控制台滚动输出窗口 (荧光黑客极客风格) */}
       <ScrollView
         ref={scrollViewRef}
-        style={styles.console}
+        style={styles.terminalBody}
         contentContainerStyle={[
-          styles.consoleContent,
-          isSmallScreen && { paddingVertical: 6 },
+          styles.terminalContent,
+          isSmallScreen && { paddingVertical: 8 },
         ]}
+        showsVerticalScrollIndicator={true}
       >
-        {session.logs.map((log, index) => (
-          <Text
-            key={index}
-            style={[
-              styles.logLine,
-              { fontSize: Math.round(12 * fontSizeScale) },
-            ]}
-          >
-            {log}
-          </Text>
-        ))}
+        {session.logs.map((log, index) => {
+          const isPrompt = log.includes('~$');
+          const isSuccess = log.includes('[Success]') || log.includes('Connected');
+          const isError = log.includes('[Error]') || log.includes('Failed');
+
+          return (
+            <Text
+              key={index}
+              style={[
+                styles.logText,
+                { fontSize: Math.round(12 * fontSizeScale) },
+                isPrompt && styles.logPrompt,
+                isSuccess && styles.logSuccess,
+                isError && styles.logError,
+              ]}
+            >
+              {log}
+            </Text>
+          );
+        })}
       </ScrollView>
 
-      {/* 快捷常用命令工具栏 */}
-      <View style={[styles.shortcutsBar, isSmallScreen && { paddingVertical: 4 }]}>
+      {/* 快捷常用命令按键栏 */}
+      <View style={[styles.shortcutsContainer, isSmallScreen && { paddingVertical: 5 }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {quickShortcuts.map((s, idx) => (
             <TouchableOpacity
               key={idx}
-              style={[styles.shortcutBtn, isSmallScreen && { paddingVertical: 3, paddingHorizontal: 8 }]}
+              style={styles.keyPill}
               onPress={() => handleSend(s.cmd)}
+              activeOpacity={0.7}
             >
-              <Text style={styles.shortcutText}>{s.label}</Text>
+              <Text style={styles.keyText}>{s.label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
 
-      {/* 交互命令输入栏 */}
+      {/* 底部输入框 */}
       <View style={[styles.inputBar, isSmallScreen && { paddingVertical: 6 }]}>
         <Text style={styles.promptSign}>$</Text>
         <TextInput
-          style={styles.textInput}
-          placeholder="输入 SSH 命令并回车..."
+          style={styles.commandInput}
+          placeholder="输入 Shell 命令 (支持回车执行)..."
           placeholderTextColor="#475569"
           value={cmdInput}
           onChangeText={setCmdInput}
@@ -200,8 +198,12 @@ export const SshTerminalScreen: React.FC<Props> = ({
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <TouchableOpacity style={styles.sendBtn} onPress={() => handleSend()}>
-          <Ionicons name="arrow-up" size={16} color="#fff" />
+        <TouchableOpacity
+          style={styles.sendButton}
+          onPress={() => handleSend()}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="return-down-back" size={16} color="#08090d" />
         </TouchableOpacity>
       </View>
     </View>
@@ -211,154 +213,178 @@ export const SshTerminalScreen: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#020617',
+    backgroundColor: '#05060a',
   },
-  headerBar: {
+  terminalChromeHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#090d16',
+    backgroundColor: '#090b12',
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
-    gap: 8,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
-  headerBarSmall: {
-    paddingVertical: 6,
-  },
-  backButton: {
+  macWindowDots: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e293b',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    gap: 4,
-  },
-  backText: {
-    color: '#38bdf8',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  headerTitleBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
   },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+  macDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
-  headerTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#f8fafc',
-  },
-  closeTabBtn: {
-    padding: 5,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderRadius: 6,
-  },
-  multiSessionBar: {
-    backgroundColor: '#070a12',
+  chromeTitleBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    justifyContent: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
   },
-  sessionPill: {
+  chromeTitleText: {
+    color: '#f8fafc',
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  latencyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#121726',
+    borderWidth: 1,
+    borderColor: 'rgba(5, 255, 161, 0.25)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+    gap: 5,
+  },
+  latencyPulse: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#05ffa1',
+  },
+  latencyText: {
+    color: '#05ffa1',
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '700',
+  },
+  multiSessionPillBar: {
+    backgroundColor: '#07080f',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  sessionCapsule: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 3,
-    backgroundColor: '#0f172a',
+    paddingVertical: 4,
+    backgroundColor: '#101422',
     borderRadius: 12,
-    marginRight: 6,
+    marginRight: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
-    gap: 5,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    gap: 6,
   },
-  sessionPillActive: {
-    backgroundColor: 'rgba(56, 189, 248, 0.12)',
-    borderColor: '#38bdf8',
+  sessionCapsuleActive: {
+    backgroundColor: 'rgba(0, 240, 255, 0.12)',
+    borderColor: '#00f0ff',
   },
-  pillDot: {
+  capsuleDot: {
     width: 5,
     height: 5,
     borderRadius: 2.5,
   },
-  pillText: {
+  capsuleText: {
     fontSize: 11,
     color: '#64748b',
+    fontWeight: '500',
   },
-  pillTextActive: {
-    color: '#38bdf8',
-    fontWeight: '600',
+  capsuleTextActive: {
+    color: '#00f0ff',
+    fontWeight: '700',
   },
-  console: {
+  terminalBody: {
     flex: 1,
-    backgroundColor: '#020617',
+    backgroundColor: '#05060a',
     paddingHorizontal: 12,
   },
-  consoleContent: {
-    paddingVertical: 10,
+  terminalContent: {
+    paddingVertical: 12,
   },
-  logLine: {
+  logText: {
     color: '#34d399',
     fontSize: 12,
     lineHeight: 18,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-  shortcutsBar: {
-    backgroundColor: '#090d16',
-    borderTopWidth: 1,
-    borderTopColor: '#1e293b',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+  logPrompt: {
+    color: '#00f0ff',
+    fontWeight: '600',
   },
-  shortcutBtn: {
-    backgroundColor: '#1e293b',
+  logSuccess: {
+    color: '#05ffa1',
+    fontWeight: '700',
+  },
+  logError: {
+    color: '#f43f5e',
+    fontWeight: '700',
+  },
+  shortcutsContainer: {
+    backgroundColor: '#090c14',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 6,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+  },
+  keyPill: {
+    backgroundColor: '#141824',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 8,
     marginRight: 6,
   },
-  shortcutText: {
+  keyText: {
     color: '#94a3b8',
     fontSize: 11,
-    fontFamily: 'monospace',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '600',
   },
   inputBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#090d16',
+    backgroundColor: '#0a0d16',
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: 'rgba(0, 240, 255, 0.2)',
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 8,
   },
   promptSign: {
-    color: '#38bdf8',
-    fontSize: 14,
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    color: '#00f0ff',
+    fontSize: 15,
+    fontWeight: '800',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-  textInput: {
+  commandInput: {
     flex: 1,
     color: '#f8fafc',
     fontSize: 13,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     paddingVertical: 4,
   },
-  sendBtn: {
-    backgroundColor: '#2563eb',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  sendButton: {
+    backgroundColor: '#00f0ff',
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },

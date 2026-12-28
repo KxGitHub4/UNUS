@@ -8,6 +8,7 @@ import {
   TextInput,
   Modal,
   Alert,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ServerConfig, AuthType } from '../types';
@@ -63,7 +64,7 @@ export const ServerListScreen: React.FC<Props> = ({
 
   const handleSave = () => {
     if (!host.trim() || !username.trim()) {
-      Alert.alert('提示', '主机地址和用户名不能为空');
+      Alert.alert('提示', '主机地址与用户名不能为空');
       return;
     }
 
@@ -76,7 +77,7 @@ export const ServerListScreen: React.FC<Props> = ({
       authType,
       password: authType === 'password' ? password : undefined,
       privateKey: authType === 'privateKey' ? privateKey : undefined,
-      tagColor: '#38bdf8',
+      tagColor: authType === 'password' ? '#00f0ff' : '#a78bfa',
       createdAt: Date.now(),
     };
 
@@ -86,60 +87,89 @@ export const ServerListScreen: React.FC<Props> = ({
 
   return (
     <View style={styles.container}>
-      {/* 顶部标题与新建按钮 */}
+      {/* 顶部现代控制栏 */}
       <View style={styles.topBar}>
         <View>
-          <Text style={styles.screenTitle}>服务器管理</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.screenTitle}>服务器集群</Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countText}>{servers.length} 节点</Text>
+            </View>
+          </View>
           <Text style={styles.screenSubtitle}>
-            点击服务器连接将自动在底栏新建动态会话 Tab
+            点击发起 SSH 隧道，连接后底栏自动出现独立终端图标
           </Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={styles.addBtnText}>添加</Text>
+
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={openAddModal}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="add" size={17} color="#08090d" />
+          <Text style={styles.addBtnText}>添加主机</Text>
         </TouchableOpacity>
       </View>
 
       {/* 服务器列表卡片 */}
-      <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: 20 }}>
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={{ paddingBottom: 28 }}
+        showsVerticalScrollIndicator={false}
+      >
         {servers.map((s) => (
           <View key={s.id} style={styles.card}>
+            {/* 卡片顶部名称与认证标签 */}
             <View style={styles.cardHeader}>
-              <View style={styles.cardHeaderLeft}>
-                <View style={[styles.serverDot, { backgroundColor: s.tagColor || '#38bdf8' }]} />
+              <View style={styles.serverTitleGroup}>
+                <View style={[styles.serverDot, { backgroundColor: s.tagColor || '#00f0ff' }]}>
+                  <View style={[styles.serverDotPulse, { backgroundColor: s.tagColor || '#00f0ff' }]} />
+                </View>
                 <Text style={styles.serverName}>{s.name}</Text>
               </View>
+
               <View style={styles.authBadge}>
                 <Ionicons
-                  name={s.authType === 'password' ? 'key-outline' : 'document-text-outline'}
-                  size={12}
-                  color="#94a3b8"
+                  name={s.authType === 'password' ? 'key' : 'shield-checkmark'}
+                  size={11}
+                  color={s.authType === 'password' ? '#38bdf8' : '#c084fc'}
                 />
-                <Text style={styles.authText}>
-                  {s.authType === 'password' ? '密码' : '私钥'}
+                <Text
+                  style={[
+                    styles.authText,
+                    { color: s.authType === 'password' ? '#38bdf8' : '#c084fc' },
+                  ]}
+                >
+                  {s.authType === 'password' ? '密码认证' : 'Ed25519/RSA'}
                 </Text>
               </View>
             </View>
 
-            <Text style={styles.serverHost}>
-              {s.username}@{s.host}:{s.port}
-            </Text>
+            {/* 主机与地址信息 */}
+            <View style={styles.addressPill}>
+              <Ionicons name="terminal-outline" size={13} color="#64748b" />
+              <Text style={styles.serverHost}>
+                {s.username}@{s.host}:{s.port}
+              </Text>
+            </View>
 
             {/* 操作按键栏 */}
             <View style={styles.actionsRow}>
               <TouchableOpacity
                 style={styles.connectBtn}
                 onPress={() => onConnectServer(s)}
+                activeOpacity={0.75}
               >
-                <Ionicons name="terminal-outline" size={15} color="#fff" />
-                <Text style={styles.connectBtnText}>连接会话 (新建Tab)</Text>
+                <Ionicons name="flash" size={14} color="#05ffa1" />
+                <Text style={styles.connectBtnText}>建立连接进入终端</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.iconBtn}
                 onPress={() => openEditModal(s)}
+                activeOpacity={0.7}
               >
-                <Ionicons name="pencil-outline" size={16} color="#94a3b8" />
+                <Ionicons name="create-outline" size={16} color="#94a3b8" />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -147,11 +177,16 @@ export const ServerListScreen: React.FC<Props> = ({
                 onPress={() => {
                   Alert.alert('确认删除', `删除服务器 [${s.name}]？`, [
                     { text: '取消', style: 'cancel' },
-                    { text: '删除', style: 'destructive', onPress: () => onDeleteServer(s.id) },
+                    {
+                      text: '删除',
+                      style: 'destructive',
+                      onPress: () => onDeleteServer(s.id),
+                    },
                   ]);
                 }}
+                activeOpacity={0.7}
               >
-                <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                <Ionicons name="trash-outline" size={16} color="#f43f5e" />
               </TouchableOpacity>
             </View>
           </View>
@@ -159,57 +194,77 @@ export const ServerListScreen: React.FC<Props> = ({
 
         {servers.length === 0 && (
           <View style={styles.emptyState}>
-            <Ionicons name="server-outline" size={48} color="#334155" />
-            <Text style={styles.emptyText}>暂无已保存服务器，点击右上角添加</Text>
+            <View style={styles.emptyIconBox}>
+              <Ionicons name="server" size={32} color="#475569" />
+            </View>
+            <Text style={styles.emptyTitle}>暂无已配置的主机</Text>
+            <Text style={styles.emptyDesc}>点击上方「添加主机」录入你的第一台 VPS 节点</Text>
           </View>
         )}
       </ScrollView>
 
-      {/* 添加/编辑弹窗 */}
-      <Modal visible={modalVisible} transparent animationType="slide">
+      {/* 极简高质感添加/编辑弹窗 */}
+      <Modal visible={modalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalBody}>
-            <Text style={styles.modalTitle}>
-              {editingServerId ? '编辑服务器配置' : '新建服务器配置'}
-            </Text>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingServerId ? '编辑主机节点' : '录入新主机节点'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setModalVisible(false)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
 
+            <Text style={styles.fieldLabel}>节点名称</Text>
             <TextInput
               style={styles.input}
-              placeholder="自定义名称 (如: 主控服 / SG Node)"
-              placeholderTextColor="#64748b"
+              placeholder="如: Production VPS / Singapore Edge"
+              placeholderTextColor="#475569"
               value={name}
               onChangeText={setName}
             />
 
             <View style={styles.row}>
-              <TextInput
-                style={[styles.input, { flex: 2 }]}
-                placeholder="主机 IP / 域名"
-                placeholderTextColor="#64748b"
-                value={host}
-                onChangeText={setHost}
-                autoCapitalize="none"
-              />
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                placeholder="端口 (22)"
-                placeholderTextColor="#64748b"
-                value={port}
-                onChangeText={setPort}
-                keyboardType="numeric"
-              />
+              <View style={{ flex: 2 }}>
+                <Text style={styles.fieldLabel}>IP 或 域名</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="192.168.1.100"
+                  placeholderTextColor="#475569"
+                  value={host}
+                  onChangeText={setHost}
+                  autoCapitalize="none"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>端口</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="22"
+                  placeholderTextColor="#475569"
+                  value={port}
+                  onChangeText={setPort}
+                  keyboardType="numeric"
+                />
+              </View>
             </View>
 
+            <Text style={styles.fieldLabel}>SSH 用户名</Text>
             <TextInput
               style={styles.input}
-              placeholder="SSH 用户名 (root)"
-              placeholderTextColor="#64748b"
+              placeholder="root"
+              placeholderTextColor="#475569"
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
             />
 
-            {/* 认证选项 */}
+            {/* 认证选项 Tab */}
+            <Text style={styles.fieldLabel}>认证方式</Text>
             <View style={styles.tabBar}>
               <TouchableOpacity
                 style={[styles.tab, authType === 'password' && styles.tabActive]}
@@ -224,7 +279,7 @@ export const ServerListScreen: React.FC<Props> = ({
                 onPress={() => setAuthType('privateKey')}
               >
                 <Text style={[styles.tabTxt, authType === 'privateKey' && styles.tabTxtActive]}>
-                  私钥认证
+                  私钥认证 (PEM)
                 </Text>
               </TouchableOpacity>
             </View>
@@ -233,16 +288,16 @@ export const ServerListScreen: React.FC<Props> = ({
               <TextInput
                 style={styles.input}
                 placeholder="SSH 登录密码"
-                placeholderTextColor="#64748b"
+                placeholderTextColor="#475569"
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
               />
             ) : (
               <TextInput
-                style={[styles.input, { height: 70, textAlignVertical: 'top' }]}
-                placeholder="粘贴 OpenSSH PEM 私钥内容..."
-                placeholderTextColor="#64748b"
+                style={[styles.input, { height: 75, textAlignVertical: 'top' }]}
+                placeholder="在此粘贴 OpenSSH 私钥 (-----BEGIN OPENSSH PRIVATE KEY-----)..."
+                placeholderTextColor="#475569"
                 multiline
                 value={privateKey}
                 onChangeText={setPrivateKey}
@@ -260,7 +315,7 @@ export const ServerListScreen: React.FC<Props> = ({
                 style={[styles.modalBtn, styles.confirmBtn]}
                 onPress={handleSave}
               >
-                <Text style={styles.confirmBtnText}>保存</Text>
+                <Text style={styles.confirmBtnText}>保存节点</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -271,76 +326,288 @@ export const ServerListScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617', paddingHorizontal: 14, paddingTop: 10 },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  screenTitle: { fontSize: 18, fontWeight: '700', color: '#f8fafc' },
-  screenSubtitle: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  container: {
+    flex: 1,
+    backgroundColor: '#08090d',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingVertical: 4,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  screenTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#f8fafc',
+    letterSpacing: -0.3,
+  },
+  countBadge: {
+    backgroundColor: 'rgba(0, 240, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 240, 255, 0.25)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  countText: {
+    color: '#00f0ff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  screenSubtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 4,
+  },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2563eb',
+    backgroundColor: '#00f0ff',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingVertical: 8,
+    borderRadius: 10,
     gap: 4,
   },
-  addBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  list: { flex: 1 },
-  card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    padding: 14,
-    marginBottom: 10,
+  addBtnText: {
+    color: '#08090d',
+    fontSize: 12,
+    fontWeight: '700',
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  serverDot: { width: 8, height: 8, borderRadius: 4 },
-  serverName: { fontSize: 15, fontWeight: '600', color: '#f8fafc' },
-  authBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#1e293b', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  authText: { fontSize: 11, color: '#94a3b8' },
-  serverHost: { fontSize: 12, color: '#64748b', marginTop: 4, fontFamily: 'monospace' },
-  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  list: {
+    flex: 1,
+  },
+  card: {
+    backgroundColor: '#0f121d',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    padding: 14,
+    marginBottom: 12,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  serverTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  serverDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serverDotPulse: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    opacity: 0.25,
+  },
+  serverName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#f8fafc',
+  },
+  authBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#161a29',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  authText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  addressPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#080a12',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginTop: 10,
+    gap: 6,
+  },
+  serverHost: {
+    fontSize: 12,
+    color: '#94a3b8',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '500',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
   connectBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#10b981',
+    backgroundColor: 'rgba(5, 255, 161, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(5, 255, 161, 0.35)',
     paddingVertical: 8,
-    borderRadius: 6,
+    borderRadius: 8,
     gap: 6,
   },
-  connectBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  iconBtn: { padding: 8, backgroundColor: '#1e293b', borderRadius: 6 },
-  deleteBtn: { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
-  emptyState: { alignItems: 'center', justifyContent: 'center', marginTop: 60, gap: 12 },
-  emptyText: { color: '#64748b', fontSize: 13 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(2, 6, 23, 0.8)', justifyContent: 'center', padding: 20 },
-  modalBody: { backgroundColor: '#0f172a', borderRadius: 12, padding: 18, borderWidth: 1, borderColor: '#1e293b' },
-  modalTitle: { fontSize: 16, fontWeight: '700', color: '#f8fafc', marginBottom: 14 },
-  input: {
-    backgroundColor: '#020617',
+  connectBtnText: {
+    color: '#05ffa1',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  iconBtn: {
+    padding: 8,
+    backgroundColor: '#161a29',
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  deleteBtn: {
+    backgroundColor: 'rgba(244, 63, 94, 0.1)',
+    borderColor: 'rgba(244, 63, 94, 0.2)',
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 60,
+    paddingHorizontal: 20,
+  },
+  emptyIconBox: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#101422',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    color: '#94a3b8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyDesc: {
+    color: '#475569',
+    fontSize: 11,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 4, 10, 0.85)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalBody: {
+    backgroundColor: '#0f121d',
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
     color: '#f8fafc',
-    borderRadius: 6,
+  },
+  fieldLabel: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '600',
+    marginBottom: 4,
+    marginTop: 6,
+  },
+  input: {
+    backgroundColor: '#080a12',
+    borderWidth: 1,
+    borderColor: '#1e2438',
+    color: '#f8fafc',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    marginBottom: 10,
   },
-  row: { flexDirection: 'row', gap: 10 },
-  tabBar: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  tab: { flex: 1, paddingVertical: 6, alignItems: 'center', backgroundColor: '#020617', borderRadius: 6 },
-  tabActive: { backgroundColor: '#2563eb' },
-  tabTxt: { color: '#94a3b8', fontSize: 12 },
-  tabTxtActive: { color: '#fff', fontWeight: '600' },
-  modalBtns: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  modalBtn: { flex: 1, paddingVertical: 10, borderRadius: 6, alignItems: 'center' },
-  cancelBtn: { backgroundColor: '#1e293b' },
-  cancelBtnText: { color: '#94a3b8', fontSize: 13 },
-  confirmBtn: { backgroundColor: '#2563eb' },
-  confirmBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 7,
+    alignItems: 'center',
+    backgroundColor: '#080a12',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#1e2438',
+  },
+  tabActive: {
+    backgroundColor: 'rgba(0, 240, 255, 0.12)',
+    borderColor: '#00f0ff',
+  },
+  tabTxt: {
+    color: '#64748b',
+    fontSize: 12,
+  },
+  tabTxtActive: {
+    color: '#00f0ff',
+    fontWeight: '700',
+  },
+  modalBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  modalBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  cancelBtn: {
+    backgroundColor: '#161a29',
+  },
+  cancelBtnText: {
+    color: '#94a3b8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  confirmBtn: {
+    backgroundColor: '#00f0ff',
+  },
+  confirmBtnText: {
+    color: '#08090d',
+    fontSize: 13,
+    fontWeight: '700',
+  },
 });

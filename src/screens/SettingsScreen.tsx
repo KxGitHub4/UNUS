@@ -23,23 +23,27 @@ export const SettingsScreen: React.FC<Props> = ({
   const isEnabled = (id: BaseTabId) => settings.enabledBaseTabs.includes(id);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 30 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 36 }}
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.header}>
-        <Text style={styles.title}>系统偏好与底栏设置</Text>
+        <Text style={styles.title}>系统偏好与导航定制</Text>
         <Text style={styles.subtitle}>
-          定制底栏常驻功能、终端字体及 SSH 会话心跳
+          自定义底栏常驻功能、终端字体及 SSH 链路保活策略
         </Text>
       </View>
 
       {/* 核心亮点功能：底栏 Tab 自定义 */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Ionicons name="apps-outline" size={18} color="#38bdf8" />
-          <Text style={styles.cardTitle}>底栏 Tab 自定义管理</Text>
+          <Ionicons name="apps" size={17} color="#00f0ff" />
+          <Text style={styles.cardTitle}>底栏 Tab 动态增减管理</Text>
         </View>
 
         <Text style={styles.tipText}>
-          提示：直接在底栏【长按设置图标】，亦可随时唤出 Tab 增减管理浮层。
+          手势提示：在任何界面直接【长按底栏设置图标】，即可唤出管理浮层。
         </Text>
 
         <View style={styles.tabTagsRow}>
@@ -50,9 +54,9 @@ export const SettingsScreen: React.FC<Props> = ({
             ]}
           >
             <Ionicons
-              name="server-outline"
+              name="server"
               size={13}
-              color={isEnabled('servers') ? '#38bdf8' : '#64748b'}
+              color={isEnabled('servers') ? '#00f0ff' : '#475569'}
             />
             <Text
               style={[
@@ -60,7 +64,7 @@ export const SettingsScreen: React.FC<Props> = ({
                 isEnabled('servers') && styles.tabTagTextActive,
               ]}
             >
-              服务器管理 ({isEnabled('servers') ? '已显示' : '已隐藏'})
+              服务器集群 ({isEnabled('servers') ? '已启用显示' : '已隐藏'})
             </Text>
           </View>
 
@@ -71,9 +75,9 @@ export const SettingsScreen: React.FC<Props> = ({
             ]}
           >
             <Ionicons
-              name="pulse-outline"
+              name="pulse"
               size={13}
-              color={isEnabled('status') ? '#34d399' : '#64748b'}
+              color={isEnabled('status') ? '#05ffa1' : '#475569'}
             />
             <Text
               style={[
@@ -81,28 +85,32 @@ export const SettingsScreen: React.FC<Props> = ({
                 isEnabled('status') && styles.tabTagTextActive,
               ]}
             >
-              当前状态 ({isEnabled('status') ? '已显示' : '已隐藏'})
+              当前状态看板 ({isEnabled('status') ? '已启用显示' : '已隐藏'})
             </Text>
           </View>
 
           <View style={[styles.tabTag, styles.tabTagLocked]}>
-            <Ionicons name="settings-outline" size={13} color="#fbbf24" />
-            <Text style={[styles.tabTagText, { color: '#fbbf24' }]}>
-              设置 (常驻底栏)
+            <Ionicons name="settings" size={13} color="#fbbf24" />
+            <Text style={[styles.tabTagText, { color: '#fbbf24', fontWeight: '700' }]}>
+              设置 (系统常驻锚点)
             </Text>
           </View>
         </View>
 
-        <TouchableOpacity style={styles.manageBtn} onPress={onOpenTabManager}>
-          <Ionicons name="options-outline" size={16} color="#fff" />
-          <Text style={styles.manageBtnText}>打开 Tab 增减设置</Text>
+        <TouchableOpacity
+          style={styles.manageBtn}
+          onPress={onOpenTabManager}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="options-outline" size={16} color="#08090d" />
+          <Text style={styles.manageBtnText}>打开底栏 Tab 增减设置</Text>
         </TouchableOpacity>
       </View>
 
       {/* 终端首选项 */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Ionicons name="text-outline" size={18} color="#a78bfa" />
+          <Ionicons name="text" size={17} color="#c084fc" />
           <Text style={styles.cardTitle}>终端界面与渲染</Text>
         </View>
 
@@ -117,6 +125,7 @@ export const SettingsScreen: React.FC<Props> = ({
                   settings.fontSize === size && styles.optionBtnActive,
                 ]}
                 onPress={() => onUpdateSettings({ fontSize: size })}
+                activeOpacity={0.7}
               >
                 <Text
                   style={[
@@ -132,7 +141,7 @@ export const SettingsScreen: React.FC<Props> = ({
         </View>
 
         <View style={styles.settingItem}>
-          <Text style={styles.itemLabel}>SSH Keep-Alive 心跳保活</Text>
+          <Text style={styles.itemLabel}>SSH Keep-Alive 心跳周期</Text>
           <View style={styles.optionsRow}>
             {[15, 30, 60].map((sec) => (
               <TouchableOpacity
@@ -142,6 +151,7 @@ export const SettingsScreen: React.FC<Props> = ({
                   settings.keepAliveSec === sec && styles.optionBtnActive,
                 ]}
                 onPress={() => onUpdateSettings({ keepAliveSec: sec })}
+                activeOpacity={0.7}
               >
                 <Text
                   style={[
@@ -160,13 +170,13 @@ export const SettingsScreen: React.FC<Props> = ({
       {/* 关于软件 */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Ionicons name="information-circle-outline" size={18} color="#10b981" />
+          <Ionicons name="shield-checkmark" size={17} color="#05ffa1" />
           <Text style={styles.cardTitle}>关于 UNUS SSH Client</Text>
         </View>
         <Text style={styles.aboutText}>
-          版本: v1.0.0{'\n'}
+          版本: v1.1.0{'\n'}
           架构: React Native 0.88 + TypeScript + Expo SDK 58{'\n'}
-          特性: 动态会话底栏路由、自定义长按 Tab 管理、多主机并发独立控制台。
+          特性: 动态单终端 Tab 状态变形、全机型比例适配引擎、多主机独立隧道。
         </Text>
       </View>
     </ScrollView>
@@ -174,60 +184,140 @@ export const SettingsScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617', paddingHorizontal: 14, paddingTop: 10 },
-  header: { marginBottom: 14 },
-  title: { fontSize: 18, fontWeight: '700', color: '#f8fafc' },
-  subtitle: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  container: {
+    flex: 1,
+    backgroundColor: '#08090d',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  header: {
+    marginBottom: 16,
+    paddingVertical: 4,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#f8fafc',
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 4,
+  },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
+    backgroundColor: '#0f121d',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(255, 255, 255, 0.07)',
     padding: 14,
     marginBottom: 12,
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  cardTitle: { fontSize: 14, fontWeight: '600', color: '#f8fafc' },
-  tipText: { fontSize: 11, color: '#94a3b8', lineHeight: 16, marginBottom: 12 },
-  tabTagsRow: { flexDirection: 'column', gap: 6, marginBottom: 12 },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#f8fafc',
+  },
+  tipText: {
+    fontSize: 11,
+    color: '#94a3b8',
+    lineHeight: 16,
+    marginBottom: 12,
+  },
+  tabTagsRow: {
+    flexDirection: 'column',
+    gap: 7,
+    marginBottom: 12,
+  },
   tabTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
+    paddingVertical: 8,
+    borderRadius: 8,
     borderWidth: 1,
   },
-  tabTagActive: { backgroundColor: '#1e293b', borderColor: '#38bdf8' },
-  tabTagInactive: { backgroundColor: '#090d16', borderColor: '#334155', opacity: 0.6 },
-  tabTagLocked: { backgroundColor: '#1e293b', borderColor: '#f59e0b' },
-  tabTagText: { fontSize: 12, color: '#94a3b8' },
-  tabTagTextActive: { color: '#f8fafc', fontWeight: '500' },
+  tabTagActive: {
+    backgroundColor: '#131826',
+    borderColor: 'rgba(0, 240, 255, 0.3)',
+  },
+  tabTagInactive: {
+    backgroundColor: '#090b12',
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    opacity: 0.6,
+  },
+  tabTagLocked: {
+    backgroundColor: 'rgba(251, 191, 36, 0.08)',
+    borderColor: 'rgba(251, 191, 36, 0.25)',
+  },
+  tabTagText: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  tabTagTextActive: {
+    color: '#f8fafc',
+    fontWeight: '600',
+  },
   manageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2563eb',
+    backgroundColor: '#00f0ff',
     borderRadius: 8,
     paddingVertical: 9,
     gap: 6,
+    marginTop: 4,
   },
-  manageBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  settingItem: { marginTop: 10 },
-  itemLabel: { fontSize: 12, color: '#94a3b8', marginBottom: 6 },
-  optionsRow: { flexDirection: 'row', gap: 8 },
+  manageBtnText: {
+    color: '#08090d',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  settingItem: {
+    marginTop: 10,
+  },
+  itemLabel: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  optionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   optionBtn: {
     flex: 1,
-    backgroundColor: '#1e293b',
-    paddingVertical: 6,
-    borderRadius: 6,
+    backgroundColor: '#141824',
+    paddingVertical: 7,
+    borderRadius: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
   },
-  optionBtnActive: { borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.12)' },
-  optionText: { color: '#94a3b8', fontSize: 11 },
-  optionTextActive: { color: '#a78bfa', fontWeight: '600' },
-  aboutText: { fontSize: 11, color: '#64748b', lineHeight: 18 },
+  optionBtnActive: {
+    borderColor: '#c084fc',
+    backgroundColor: 'rgba(192, 132, 252, 0.12)',
+  },
+  optionText: {
+    color: '#64748b',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  optionTextActive: {
+    color: '#c084fc',
+    fontWeight: '700',
+  },
+  aboutText: {
+    fontSize: 11,
+    color: '#64748b',
+    lineHeight: 18,
+  },
 });

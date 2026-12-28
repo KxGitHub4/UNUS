@@ -323,10 +323,11 @@ function MainApp() {
           activeTabId={activeTabId}
           previousTabId={previousTabId}
           activeSession={activeSession}
-          sessionsCount={sessions.length}
+          sessions={sessions}
           onSelectTab={handleSelectTab}
           onBackFromTerminal={handleBackFromTerminal}
           onLongPressSettings={() => setTabManagerVisible(true)}
+          onSwitchSession={(sid) => setCurrentSessionId(sid)}
         />
 
         {/* 长按设置弹出的 Tab 自定义管理浮层 */}

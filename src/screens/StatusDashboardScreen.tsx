@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SshSession, ServerConfig } from '../types';
@@ -34,38 +35,57 @@ export const StatusDashboardScreen: React.FC<Props> = ({
       : 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 24 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* 顶部现代标题栏 */}
       <View style={styles.header}>
-        <Text style={styles.title}>当前运行状态</Text>
-        <Text style={styles.subtitle}>实时监控指标与并发 SSH 终端会话</Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>网络与会话监控</Text>
+          <View style={styles.liveIndicatorPill}>
+            <View style={styles.livePulseDot} />
+            <Text style={styles.liveText}>实时在线</Text>
+          </View>
+        </View>
+        <Text style={styles.subtitle}>
+          底层 SSH 活跃链路、延迟遥测与并发会话看板
+        </Text>
       </View>
 
       {/* 核心指标 3 宫格 */}
       <View style={styles.metricsRow}>
         <View style={styles.metricCard}>
-          <Ionicons name="terminal-outline" size={20} color="#10b981" />
-          <Text style={styles.metricVal}>{sessions.length}</Text>
-          <Text style={styles.metricLabel}>当前活跃 Tab</Text>
+          <View style={[styles.metricIconBg, { backgroundColor: 'rgba(5, 255, 161, 0.12)' }]}>
+            <Ionicons name="terminal" size={17} color="#05ffa1" />
+          </View>
+          <Text style={[styles.metricVal, { color: '#05ffa1' }]}>{sessions.length}</Text>
+          <Text style={styles.metricLabel}>活跃 Shell 链路</Text>
         </View>
 
         <View style={styles.metricCard}>
-          <Ionicons name="wifi-outline" size={20} color="#38bdf8" />
-          <Text style={styles.metricVal}>{avgLatency} ms</Text>
-          <Text style={styles.metricLabel}>平均往返延迟</Text>
+          <View style={[styles.metricIconBg, { backgroundColor: 'rgba(0, 240, 255, 0.12)' }]}>
+            <Ionicons name="wifi" size={17} color="#00f0ff" />
+          </View>
+          <Text style={[styles.metricVal, { color: '#00f0ff' }]}>{avgLatency}<Text style={styles.metricUnit}> ms</Text></Text>
+          <Text style={styles.metricLabel}>平均心跳延迟</Text>
         </View>
 
         <View style={styles.metricCard}>
-          <Ionicons name="server-outline" size={20} color="#a78bfa" />
-          <Text style={styles.metricVal}>{servers.length}</Text>
-          <Text style={styles.metricLabel}>已配置主机</Text>
+          <View style={[styles.metricIconBg, { backgroundColor: 'rgba(192, 132, 252, 0.12)' }]}>
+            <Ionicons name="server" size={17} color="#c084fc" />
+          </View>
+          <Text style={[styles.metricVal, { color: '#c084fc' }]}>{servers.length}</Text>
+          <Text style={styles.metricLabel}>集群已纳管节点</Text>
         </View>
       </View>
 
       {/* 活跃会话列表 */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>并发会话列表 ({sessions.length})</Text>
-          <Text style={styles.sectionTip}>点击会话可直接切换对应底栏 Tab</Text>
+          <Text style={styles.sectionTitle}>并发 Shell 隧道 ({sessions.length})</Text>
+          <Text style={styles.sectionTip}>点击卡片即可直接切换进入终端交互</Text>
         </View>
 
         {sessions.map((sess) => {
@@ -82,64 +102,73 @@ export const StatusDashboardScreen: React.FC<Props> = ({
                 <View style={styles.sessionInfo}>
                   <View
                     style={[
-                      styles.statusIndicator,
-                      { backgroundColor: isConnected ? '#10b981' : '#f59e0b' },
+                      styles.statusDot,
+                      { backgroundColor: isConnected ? '#05ffa1' : '#f59e0b' },
                     ]}
                   />
-                  <Text style={styles.sessionHost}>
-                    {sess.server.name} ({sess.server.username}@{sess.server.host})
+                  <Text style={styles.sessionName} numberOfLines={1}>
+                    {sess.server.name}
                   </Text>
+                  <View style={styles.latencyPill}>
+                    <Text style={styles.latencyText}>{sess.latencyMs}ms</Text>
+                  </View>
                 </View>
 
                 <TouchableOpacity
                   style={styles.closeBtn}
                   onPress={() => onDisconnectSession(sess.id)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="stop-circle-outline" size={18} color="#ef4444" />
+                  <Ionicons name="power" size={15} color="#f43f5e" />
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.sessionMeta}>
-                <Text style={styles.metaText}>
-                  端口: {sess.server.port} | 认证: {sess.server.authType}
-                </Text>
-                <Text style={[styles.metaText, { color: '#38bdf8' }]}>
-                  {sess.latencyMs} ms
+              <Text style={styles.hostAddressText}>
+                {sess.server.username}@{sess.server.host}:{sess.server.port}
+              </Text>
+
+              {/* 最近输出预览条 */}
+              <View style={styles.logPreviewBox}>
+                <Text style={styles.promptSymbol}>$</Text>
+                <Text style={styles.recentLog} numberOfLines={1}>
+                  {sess.logs[sess.logs.length - 1] || 'Session link established.'}
                 </Text>
               </View>
-
-              <Text style={styles.recentLog} numberOfLines={1}>
-                {sess.logs[sess.logs.length - 1] || 'Session initialized.'}
-              </Text>
             </TouchableOpacity>
           );
         })}
 
         {sessions.length === 0 && (
           <View style={styles.emptyCard}>
-            <Ionicons name="analytics-outline" size={40} color="#334155" />
-            <Text style={styles.emptyTitle}>暂无活跃 SSH 会话</Text>
+            <View style={styles.emptyIconBox}>
+              <Ionicons name="pulse" size={28} color="#475569" />
+            </View>
+            <Text style={styles.emptyTitle}>当前未建立 SSH 隧道</Text>
             <Text style={styles.emptyDesc}>
-              前往「服务器管理」发起连接，系统将自动在底栏生成会话 Tab
+              前往「服务器管理」选择节点发起连接，连接建立后底栏将出现终端入口
             </Text>
             <TouchableOpacity
               style={styles.goServersBtn}
               onPress={onNavigateToServers}
+              activeOpacity={0.8}
             >
-              <Text style={styles.goServersBtnText}>进入服务器管理</Text>
+              <Ionicons name="server-outline" size={15} color="#08090d" />
+              <Text style={styles.goServersBtnText}>前往服务器集群</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      {/* 网络健康提示卡片 */}
+      {/* 响应式导航守护卡片 */}
       <View style={styles.healthCard}>
         <View style={styles.healthHeader}>
-          <Ionicons name="shield-checkmark-outline" size={18} color="#10b981" />
-          <Text style={styles.healthTitle}>UNUS 通信守护</Text>
+          <Ionicons name="sparkles" size={16} color="#00f0ff" />
+          <Text style={styles.healthTitle}>动态底栏流转机制</Text>
         </View>
         <Text style={styles.healthDesc}>
-          底栏采用响应式动态路由。无论打开多少个 SSH 窗口，均可通过底栏 TabBar 实时无缝切换，数据状态独立隔离保存。
+          • 无连接状态：底栏精简常驻显示「服务器」、「状态」与「设置」。{'\n'}
+          • 建立连接后：底栏右侧自动唤出单一「终端」Tab 图标。{'\n'}
+          • 进入终端交互：底栏就地转化为「返回按钮」与当前 Shell 状态指示器。
         </Text>
       </View>
     </ScrollView>
@@ -147,62 +176,248 @@ export const StatusDashboardScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617', paddingHorizontal: 14, paddingTop: 10 },
-  header: { marginBottom: 14 },
-  title: { fontSize: 18, fontWeight: '700', color: '#f8fafc' },
-  subtitle: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  metricsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  container: {
+    flex: 1,
+    backgroundColor: '#08090d',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  header: {
+    marginBottom: 16,
+    paddingVertical: 4,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#f8fafc',
+    letterSpacing: -0.3,
+  },
+  liveIndicatorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(5, 255, 161, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(5, 255, 161, 0.25)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    gap: 5,
+  },
+  livePulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#05ffa1',
+  },
+  liveText: {
+    color: '#05ffa1',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 4,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 18,
+  },
   metricCard: {
     flex: 1,
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
+    backgroundColor: '#0f121d',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(255, 255, 255, 0.07)',
     padding: 12,
     alignItems: 'center',
   },
-  metricVal: { fontSize: 16, fontWeight: '700', color: '#f8fafc', marginTop: 6 },
-  metricLabel: { fontSize: 10, color: '#64748b', marginTop: 2 },
-  section: { marginBottom: 16 },
-  sectionHeader: { marginBottom: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '600', color: '#f8fafc' },
-  sectionTip: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  metricIconBg: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  metricVal: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  metricUnit: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748b',
+  },
+  metricLabel: {
+    fontSize: 10,
+    color: '#64748b',
+    marginTop: 3,
+    textAlign: 'center',
+  },
+  section: {
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#f8fafc',
+  },
+  sectionTip: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
   sessionCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
+    backgroundColor: '#0f121d',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
-    padding: 12,
-    marginBottom: 8,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    padding: 14,
+    marginBottom: 10,
   },
-  sessionTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sessionInfo: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  statusIndicator: { width: 8, height: 8, borderRadius: 4 },
-  sessionHost: { fontSize: 13, fontWeight: '600', color: '#f8fafc', flex: 1 },
-  closeBtn: { padding: 4 },
-  sessionMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
-  metaText: { fontSize: 11, color: '#64748b' },
-  recentLog: { fontSize: 11, color: '#10b981', fontFamily: 'monospace', marginTop: 6 },
-  emptyCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    padding: 24,
+  sessionTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  emptyTitle: { fontSize: 14, fontWeight: '600', color: '#94a3b8', marginTop: 10 },
-  emptyDesc: { fontSize: 11, color: '#64748b', textAlign: 'center', marginTop: 4, lineHeight: 16 },
-  goServersBtn: { backgroundColor: '#2563eb', borderRadius: 6, paddingHorizontal: 14, paddingVertical: 8, marginTop: 12 },
-  goServersBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  healthCard: {
-    backgroundColor: '#091e1d',
+  sessionInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  sessionName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#f8fafc',
+    flexShrink: 1,
+  },
+  latencyPill: {
+    backgroundColor: '#161a29',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  latencyText: {
+    color: '#05ffa1',
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '600',
+  },
+  closeBtn: {
+    padding: 6,
+    backgroundColor: 'rgba(244, 63, 94, 0.1)',
+    borderRadius: 8,
+  },
+  hostAddressText: {
+    fontSize: 11,
+    color: '#64748b',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    marginTop: 6,
+  },
+  logPreviewBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#080a12',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 8,
+    gap: 6,
+  },
+  promptSymbol: {
+    color: '#00f0ff',
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  recentLog: {
+    fontSize: 11,
+    color: '#05ffa1',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    flex: 1,
+  },
+  emptyCard: {
+    backgroundColor: '#0f121d',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#064e3b',
-    borderRadius: 10,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    padding: 28,
+    alignItems: 'center',
+  },
+  emptyIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#161a29',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  emptyTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#94a3b8',
+  },
+  emptyDesc: {
+    fontSize: 11,
+    color: '#475569',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  goServersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#00f0ff',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 14,
+    gap: 6,
+  },
+  goServersBtnText: {
+    color: '#08090d',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  healthCard: {
+    backgroundColor: '#08121f',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 240, 255, 0.2)',
+    borderRadius: 14,
     padding: 14,
   },
-  healthHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  healthTitle: { fontSize: 13, fontWeight: '600', color: '#34d399' },
-  healthDesc: { fontSize: 11, color: '#a7f3d0', lineHeight: 17 },
+  healthHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  healthTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#00f0ff',
+  },
+  healthDesc: {
+    fontSize: 11,
+    color: '#94a3b8',
+    lineHeight: 18,
+  },
 });
